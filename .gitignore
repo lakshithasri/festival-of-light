@@ -5,6 +5,7 @@
 !/README.md
 !/index.html
 !/lamp-assets.js
+!/candle-assets.js
 !/assets/
 /assets/*
 !/assets/dialog-finance-logo.svg
@@ -14,5 +15,6 @@
 /render/*
 !/render/pahana.py
 !/render/pack.py
+!/render/candle.py
 !/render/greeting.py
 !/render/pahana_light_4k.wicks.json

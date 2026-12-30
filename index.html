@@ -12,6 +12,7 @@
   body{ font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); position:fixed; inset:0; touch-action:none; user-select:none; }
   #stage,#fx{ position:absolute; inset:0; width:100%; height:100%; display:block; }
   #stage{ cursor:pointer; outline:none; }
+  .candle #stage{ cursor:none; } .done #stage{ cursor:default; }
   #stage:focus-visible{ box-shadow:inset 0 0 0 3px var(--orange); }
   #fx{ pointer-events:none; z-index:7; }
 
@@ -91,12 +92,13 @@
   <audio id="music" src="assets/music.mp3" loop preload="auto"></audio>
 
 <script src="lamp-assets.js"></script>
+<script src="candle-assets.js"></script>
 <script>
 (() => {
   "use strict";
 
   // lamp-assets.js (built by render/pack.py) holds the render, the light each flame casts, and wick positions
-  const LAMP = window.LAMP, WICKS = LAMP.wicks, N = WICKS.length;
+  const LAMP = window.LAMP, CANDLE = window.CANDLE, WICKS = LAMP.wicks, N = WICKS.length;
   const FH = LAMP.flame, [TW, TH] = LAMP.tile, [U0, U1] = LAMP.glowU, K = FH / .0245;   // flame height, mask tile, light crop, scale
   const f5 = v => v.toFixed(6);
   const STORE_KEY = "df_pahana_v1";
@@ -107,7 +109,7 @@
   const $ = id => document.getElementById(id);
   const stage = $("stage"), fx = $("fx"), fxc = fx.getContext("2d");
 
-  const lit = new Array(N).fill(false), litAt = new Float64Array(N), level = new Float32Array(N);
+  const lit = new Array(N).fill(false), burning = new Array(N).fill(false), litAt = new Float64Array(N), level = new Float32Array(N);
   let finished = false, finaleTimer = null;
   const litCount = () => lit.filter(Boolean).length;
   const nextWick = () => lit.indexOf(false);
@@ -170,10 +172,33 @@
   uniform sampler2D uBase, uMask; uniform sampler2DArray uGlow;
   uniform vec2 uRes; uniform vec3 uView; uniform vec2 uTip[${N}];
   uniform float uLevel[${N}], uGrow[${N}], uTime, uCalm;
+  uniform sampler2D uWax; uniform vec4 uCandle;   // candle: wick tip in the picture, strength, lean of its flame
   out vec4 o;
   vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
   float hash(float n){ return fract(sin(n) * 43758.5453); }
   float wave(float x){ float i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(hash(i), hash(i+1.), f) * 2. - 1.; }
+
+  // one flame: p has its origin at the wick tip, y up, 1 = flame height
+  vec3 flame(vec2 p, float s, float lean, out float a){
+    float t = uTime;
+    float y = p.y + .10;
+    float sway = uCalm * (.10 * wave(t * 1.7 + s) + .05 * wave(t * 4.3 + s * 5.)) * y * y
+               + uCalm * .022 * sin(y * 9. - t * 11. + s) * y + lean * y * y;
+    float x = p.x - sway;
+    float yc = clamp(y / 1.08, 0., 1.);
+    float r = .41 * pow(yc, .50) * pow(1. - yc, .80) + .0001;        // teardrop outline
+    float k = abs(x) / r;
+    float inside = step(0., y) * step(y, 1.08);
+    float body = inside * smoothstep(1.12, .45, k);
+    float core = inside * smoothstep(.85, .05, k) * smoothstep(.06, .34, yc) * smoothstep(1., .62, yc);
+    float root = inside * smoothstep(1.1, .5, k) * smoothstep(.30, .04, yc);
+    // on a pale background a flame has to cover what is behind it, not just add light
+    vec3 f = mix(vec3(1., .13, .0), vec3(1., .47, .015), smoothstep(1.0, .42, k));
+    f = mix(f, vec3(1., .95, .62), smoothstep(.15, .85, core));
+    f = mix(f, vec3(.55, .42, .55), root * .35);
+    a = clamp(body * 1.35, 0., 1.) * mix(.55, 1., smoothstep(.02, .22, yc));
+    return f;
+  }
 
   void main(){
     vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
@@ -217,22 +242,8 @@
 
       halo += lv * flick * (.66 * exp(-d * d / ${f5(.00026 * K * K)}) * mix(.35, 1., vis) + .20 * exp(-d / ${f5(.024 * K)}));
       if (p.y > -.35 && p.y < 1.3 && abs(p.x) < .6) {
-        float y = p.y + .10;
-        float sway = uCalm * (.10 * wave(t * 1.7 + s) + .05 * wave(t * 4.3 + s * 5.)) * y * y
-                   + uCalm * .022 * sin(y * 9. - t * 11. + s) * y;
-        float x = p.x - sway;
-        float yc = clamp(y / 1.08, 0., 1.);
-        float r = .41 * pow(yc, .50) * pow(1. - yc, .80) + .0001;        // teardrop outline
-        float k = abs(x) / r;
-        float inside = step(0., y) * step(y, 1.08);
-        float body = inside * smoothstep(1.12, .45, k);
-        float core = inside * smoothstep(.85, .05, k) * smoothstep(.06, .34, yc) * smoothstep(1., .62, yc);
-        float root = inside * smoothstep(1.1, .5, k) * smoothstep(.30, .04, yc);
-        // on a pale background a flame has to cover what is behind it, not just add light
-        vec3 f = mix(vec3(1., .13, .0), vec3(1., .47, .015), smoothstep(1.0, .42, k));
-        f = mix(f, vec3(1., .95, .62), smoothstep(.15, .85, core));
-        f = mix(f, vec3(.55, .42, .55), root * .35);
-        float a = clamp(body * 1.35, 0., 1.) * mix(.55, 1., smoothstep(.02, .22, yc)) * lv * vis;
+        float a; vec3 f = flame(p, s, 0., a);
+        a *= lv * vis;
         fire = mix(fire, f, a); cover = cover + a * (1. - cover);
       }
     }
@@ -240,6 +251,19 @@
     vec3 c = base + (1. - base) * (1. - exp(-spill * 1.6));
     c = mix(c, vec3(1., .50, .08), clamp(1. - exp(-halo), 0., .8));
     c = mix(c, fire / max(cover, .001), cover);
+
+    // the candle in hand, in front of everything
+    if (uCandle.z > .002) {
+      vec2 q = (uv - uCandle.xy) * vec2(1, .5625);
+      float fh = ${f5(FH)} * (1. + uCalm * .08 * wave(uTime * 6.1 + 91.)) * mix(.5, 1., uCandle.z);
+      float d = length((q + vec2(0, fh * .45)) * vec2(1, .85));
+      c += base * vec3(1., .55, .20) * uCandle.z * .55 * exp(-d / ${f5(.030 * K)}) * lamp.a;      // it lights the brass it passes
+      vec4 w = texture(uWax, q / ${f5(CANDLE.size)} + vec2(${CANDLE.tip.map(f5)})) * uCandle.z;
+      c = mix(c, lin(w.rgb / max(w.a, .001)), w.a);
+      c = mix(c, vec3(1., .50, .08), clamp(1. - exp(-uCandle.z * (.60 * exp(-d * d / ${f5(.00026 * K * K)}) + .16 * exp(-d / ${f5(.024 * K)}))), 0., .8));
+      vec2 p = q * vec2(1, -1) / fh;
+      if (p.y > -.35 && p.y < 1.3 && abs(p.x) < .9) { float a; vec3 f = flame(p, 91., uCandle.w, a); c = mix(c, f, a * uCandle.z); }
+    }
     c = pow(c, vec3(1. / 2.2));
     c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;   // no banding in the dark
     o = vec4(c, 1);
@@ -287,6 +311,12 @@
     });
     ["uBack0", "uBack1", "uBack2"].forEach((n, i) => gl.uniform1i(U(n), 3 + i));
     backTex = backs.map(() => gl.createTexture()); sendBackdrop();
+    gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, images.wax);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.generateMipmap(gl.TEXTURE_2D); params(gl.TEXTURE_2D, gl.LINEAR_MIPMAP_LINEAR);
+    gl.uniform1i(U("uWax"), 6);
     const g0 = images.glow[0];
     gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
     gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, g0.width, g0.height, N);
@@ -305,26 +335,46 @@
     gl.uniform3f(U("uView"), view.x * DPR, view.y * DPR, view.w * DPR);
     gl.uniform1fv(U("uLevel"), level); gl.uniform1fv(U("uGrow"), grow);
     gl.uniform1f(U("uTime"), (now / 1000) % 3600);
+    gl.uniform4f(U("uCandle"), (hand.x - view.x) / view.w, (hand.y + view.w * FH * .98 - view.y) / (view.w * .5625), hand.on, hand.lean);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
   // without WebGL2: same lamp and light passes, simpler flames
-  let c2d = null;
+  let c2d = null, soft = null;
+  function feather(im) {                                            // fade each light pass out before its picture ends
+    const b = document.createElement("canvas"), x = b.getContext("2d"), w = b.width = im.width >> 1, h = b.height = im.height >> 1;
+    x.drawImage(im, 0, 0, w, h); x.globalCompositeOperation = "destination-in"; x.setTransform(w / 2, 0, 0, h / 2, w / 2, h / 2);
+    const g = x.createRadialGradient(0, 0, .3, 0, 0, 1); g.addColorStop(0, "#000"); g.addColorStop(.5, "rgba(0,0,0,.6)"); g.addColorStop(1, "transparent");
+    x.fillStyle = g; x.fillRect(-1, -1, 2, 2); return b;
+  }
   function draw2D() {
     const c = c2d, h = view.w * 9 / 16;
     c.setTransform(DPR, 0, 0, DPR, 0, 0);
     c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
-    for (const b of backs) c.drawImage(b, 0, 0, W, H);
+    c.drawImage(backs[0], 0, 0, W, H);
+    c.globalCompositeOperation = "multiply"; c.fillStyle = "rgb(138,132,136)"; c.fillRect(0, 0, W, H);
+    c.globalCompositeOperation = "source-over"; c.globalAlpha = .55 + .4 * level.reduce((a, v) => a + v, 0) / N;
+    c.drawImage(backs[1], 0, 0, W, H); c.drawImage(backs[2], 0, 0, W, H); c.globalAlpha = 1;
     c.drawImage(images.base, view.x, view.y, view.w, h);
-    c.globalCompositeOperation = "screen";
+    soft ??= images.glow.map(feather);
     for (let i = 0; i < N; i++) if (level[i] > .01) {
-      c.globalAlpha = level[i]; c.drawImage(images.glow[i], view.x + U0 * view.w, view.y, (U1 - U0) * view.w, h);
-      const p = tip(i), fh = view.w * FH * grow[i], g = c.createLinearGradient(0, p.y - fh, 0, p.y);
-      g.addColorStop(0, "#ff8a1e"); g.addColorStop(.6, "#fff0c0"); g.addColorStop(1, "#ff9a30");
-      c.fillStyle = g; c.beginPath(); c.moveTo(p.x, p.y - fh);
-      c.bezierCurveTo(p.x + fh * .3, p.y - fh * .3, p.x + fh * .15, p.y, p.x, p.y);
-      c.bezierCurveTo(p.x - fh * .15, p.y, p.x - fh * .3, p.y - fh * .3, p.x, p.y - fh); c.fill();
+      c.globalCompositeOperation = "screen";
+      c.globalAlpha = level[i]; c.drawImage(soft[i], view.x + U0 * view.w, view.y, (U1 - U0) * view.w, h);
+      c.globalCompositeOperation = "source-over";
+      const p = tip(i); flame2D(c, p.x, p.y, view.w * FH * grow[i]);
     }
+    if (hand.on > .01) {
+      const k = CANDLE.size * view.w, fh = view.w * FH, y = hand.y + fh * .98;
+      c.globalCompositeOperation = "source-over"; c.globalAlpha = hand.on;
+      c.drawImage(images.wax, hand.x - CANDLE.tip[0] * k, y - CANDLE.tip[1] * k, k, k); flame2D(c, hand.x, y, fh);
+    }
+  }
+  function flame2D(c, x, y, fh) {
+    const g = c.createLinearGradient(0, y - fh, 0, y);
+    g.addColorStop(0, "#ff8a1e"); g.addColorStop(.6, "#fff0c0"); g.addColorStop(1, "#ff9a30");
+    c.fillStyle = g; c.beginPath(); c.moveTo(x, y - fh);
+    c.bezierCurveTo(x + fh * .3, y - fh * .3, x + fh * .15, y, x, y);
+    c.bezierCurveTo(x - fh * .15, y, x - fh * .3, y - fh * .3, x, y - fh); c.fill();
   }
 
   // ---------- Fireworks and the "light this one" ring ----------
@@ -347,10 +397,11 @@
     const k = nextWick();
     if (k >= 0 && !finished) {
       const p = tip(k), r = Math.max(15, view.w * .011) + (CALM ? 0 : Math.sin(now * .004) * 2.5);
+      fxc.globalAlpha = 1 - hand.on * Math.max(0, 1 - Math.hypot(hand.x - p.x, hand.y - p.y) / (r * 4));
       fxc.lineWidth = 2; fxc.strokeStyle = "rgba(200,40,40,.9)";
       fxc.beginPath(); fxc.arc(p.x, p.y, r, 0, 6.283); fxc.stroke();
       fxc.strokeStyle = "rgba(247,147,30,.55)";
-      fxc.beginPath(); fxc.arc(p.x, p.y, r + 6, 0, 6.283); fxc.stroke();
+      fxc.beginPath(); fxc.arc(p.x, p.y, r + 6, 0, 6.283); fxc.stroke(); fxc.globalAlpha = 1;
     }
     if (finished && !CALM && Math.random() < .02 * dt) spawnFirework();
     if (finished && !CALM && Math.random() < .10 * dt && sparks.length < 900) dropConfetti(1);
@@ -371,15 +422,57 @@
     }
   }
 
+  // ---------- The candle: it is the mouse pointer, and it carries the flame to each wick ----------
+  // hand.x, hand.y is the tip of the candle's flame. Wicks waiting for it queue up in `todo`.
+  const hand = { x: 0, y: 0, on: 0, lean: 0, px: 0, py: 0, mouse: false, over: false, busy: null, idle: 0 };
+  const todo = [], ease = t => t * t * (3 - 2 * t);
+  function catchFire(i, now) {
+    if (!lit[i]) return;                                            // reset while the candle was on its way
+    litAt[i] = now; burning[i] = true;
+    if (nextWick() < 0 && !burning.includes(false)) finaleTimer = setTimeout(finale, 2200);   // a moment to admire the full lamp
+  }
+  function moveHand(now, dt) {
+    const x0 = hand.x, reach = view.w * .05;
+    if (!hand.busy && todo.length) {
+      if (!hand.mouse && hand.on < .05) { const p = tip(todo[0]); hand.x = p.x + reach; hand.y = p.y + reach * .8; }   // touch: it comes in from the lower right
+      hand.busy = { i: todo.shift(), t: now, x: hand.x, y: hand.y, touched: false };
+    }
+    const b = hand.busy;
+    if (b) {
+      const p = tip(b.i), go = todo.length ? Math.max(50, 170 - 35 * todo.length) : 210, t = (now - b.t) / go;
+      const k = ease(Math.min(1, t)), dip = CALM ? 0 : Math.sin(Math.PI * Math.min(1, t)) * view.w * FH * .22;
+      hand.x = b.x + (p.x - b.x) * k + dip; hand.y = b.y + (p.y - b.y) * k + dip;
+      if (t >= 1 && !b.touched) { b.touched = true; catchFire(b.i, now); }
+      if (b.touched && (todo.length || t * go > go + 190)) { hand.busy = null; hand.idle = now; }
+    } else if (hand.mouse) {
+      const k = CALM ? 1 : 1 - Math.pow(.55, dt * Math.min(1.6, .35 + (now - hand.idle) / 160));      // lifts back to the pointer, then sticks to it
+      if (now - hand.idle > 330) { hand.x = hand.px; hand.y = hand.py; }
+      else { hand.x += (hand.px - hand.x) * k; hand.y += (hand.py - hand.y) * k; }
+    } else if (hand.on > .01) { hand.x += reach * .012 * dt; hand.y += reach * .010 * dt; }
+    const show = !finished && (hand.busy || todo.length || (hand.mouse ? hand.over : now - hand.idle < 260));
+    hand.on += ((show ? 1 : 0) - hand.on) * (1 - Math.pow(show ? .70 : .86, dt));
+    const pull = CALM || !dt ? 0 : Math.max(-.7, Math.min(.7, -(hand.x - x0) / dt / (view.w * FH) * 1.6));   // the flame trails behind the movement
+    hand.lean += (pull - hand.lean) * (1 - Math.pow(.86, dt));
+  }
+  function pointer(e) {
+    const mouse = e.pointerType === "mouse";
+    if (mouse && !hand.mouse && !hand.busy) { hand.x = e.clientX; hand.y = e.clientY; }
+    hand.mouse = mouse; hand.over = mouse && e.target === stage; hand.px = e.clientX; hand.py = e.clientY;
+    document.body.classList.toggle("candle", hand.over && !finished && !!images);
+  }
+  addEventListener("pointermove", pointer); addEventListener("pointerdown", pointer, true);
+  document.documentElement.addEventListener("pointerleave", () => { hand.over = false; });
+
   // ---------- Frame ----------
   let last = performance.now();
   function frame(now) {
     const dt = Math.min(2.5, Math.max(0, (now - last) / 16.667)); last = now;
     for (let i = 0; i < N; i++) {
-      level[i] += ((lit[i] ? 1 : 0) - level[i]) * (1 - Math.pow(lit[i] ? .90 : .86, dt));
+      level[i] += ((burning[i] ? 1 : 0) - level[i]) * (1 - Math.pow(burning[i] ? .90 : .86, dt));
       const age = Math.max(0, (now - litAt[i]) / 1000);
-      grow[i] = lit[i] ? 1 - Math.exp(-age * 5) * Math.cos(age * 9) : level[i];   // catches, flares, settles
+      grow[i] = burning[i] ? 1 - Math.exp(-age * 5) * Math.cos(age * 9) : level[i];   // catches, flares, settles
     }
+    moveHand(now, dt);
     const goal = finished ? 1 : 0;
     if (Math.abs(goal - slide) > .0005) { slide += (goal - slide) * (1 - Math.pow(.955, dt)); place(); }
     if (c2d) draw2D(); else if (!gl.isContextLost()) drawGL(now);
@@ -390,9 +483,8 @@
   // ---------- Lighting ----------
   function light(i) {
     if (finished || i < 0 || lit[i]) return;
-    lit[i] = true; litAt[i] = performance.now();
+    lit[i] = true; todo.push(i);
     write(STORE_KEY, lit); hud();
-    if (nextWick() < 0) finaleTimer = setTimeout(finale, 2200);   // a moment to admire the full lamp
   }
   function hud() {
     const c = litCount();
@@ -400,12 +492,12 @@
     $("hint").classList.toggle("fade", c > 0);
   }
   function finale() {
-    finished = true; $("finale").classList.add("show"); $("hud").classList.add("fade");
+    finished = true; document.body.classList.remove("candle"); document.body.classList.add("done"); $("finale").classList.add("show"); $("hud").classList.add("fade");
     if (!CALM) dropConfetti(90);
     if (!CALM) for (let b = 0; b < 5; b++) setTimeout(() => finished && spawnFirework(), 500 + b * 260);
   }
   function reset() {
-    clearTimeout(finaleTimer); lit.fill(false); finished = false; write(STORE_KEY, lit);
+    clearTimeout(finaleTimer); lit.fill(false); burning.fill(false); todo.length = 0; hand.busy = null; finished = false; document.body.classList.remove("done"); write(STORE_KEY, lit);
     $("finale").classList.remove("show"); $("hud").classList.remove("fade"); hud();
   }
 
@@ -441,12 +533,12 @@
   addEventListener("resize", layout);
   const saved = read(STORE_KEY);
   if (Array.isArray(saved) && saved.length === N) {
-    saved.forEach((v, i) => { if (v) { lit[i] = true; litAt[i] = -1e4; } });
+    saved.forEach((v, i) => { if (v) { lit[i] = burning[i] = true; litAt[i] = -1e4; } });
     if (nextWick() < 0) finaleTimer = setTimeout(finale, 1200);
   }
   hud();
-  Promise.all([load(LAMP.base), load(LAMP.mask), ...LAMP.glow.map(load)]).then(([base, mask, ...glow]) => {
-    images = { base, mask, glow };
+  Promise.all([load(LAMP.base), load(LAMP.mask), load(CANDLE.image), ...LAMP.glow.map(load)]).then(([base, mask, wax, ...glow]) => {
+    images = { base, mask, wax, glow };
     if (!initGL()) c2d = stage.getContext("2d", { alpha: false });
     stage.addEventListener("webglcontextlost", e => e.preventDefault());
     stage.addEventListener("webglcontextrestored", initGL);
