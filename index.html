@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Festival of Light · Dialog Finance</title>
+<style>
+  :root{ --ink:#2e2013; --muted:#4a3c33; --red:#e8262d; --orange:#f7931e; --gold:#c98a1b; }
+  *{ margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body{ height:100%; overflow:hidden; background:#8f8a92; }
+  body{ font-family:"Inter","Segoe UI",system-ui,-apple-system,sans-serif; color:var(--ink); position:fixed; inset:0; touch-action:none; user-select:none; }
+  #stage,#fx{ position:absolute; inset:0; width:100%; height:100%; display:block; }
+  #stage{ cursor:pointer; outline:none; }
+  #stage:focus-visible{ box-shadow:inset 0 0 0 3px var(--orange); }
+  #fx{ pointer-events:none; z-index:7; }
+
+  .corner{ position:absolute; bottom:0; width:clamp(104px,17vw,330px); height:auto; pointer-events:none; z-index:2; display:block; }
+  .corner.l{ left:0; } .corner.r{ right:0; }
+
+  /* a white corner panel keeps the brand colours true on the dark backdrop; the slant echoes the Dialog triangles */
+  .top{ position:absolute; top:0; left:0; right:0; display:flex; align-items:flex-start; justify-content:flex-end; z-index:9; pointer-events:none; filter:drop-shadow(0 6px 14px rgba(25,16,12,.35)); }
+  .logo{ --cut:clamp(16px,3.4vh,40px); --pad:clamp(11px,2vh,24px); padding:var(--pad) calc(var(--pad)*1.4); background:#fdfcfa; }
+  .logo.main{ padding-left:calc(var(--cut) + var(--pad)*.6); clip-path:polygon(0 0,100% 0,100% 100%,var(--cut) 100%); }
+  .top img{ width:auto; display:block; height:min(clamp(66px,14.5vh,170px),22vw); }
+
+  .hud{ position:absolute; left:50%; bottom:26px; transform:translateX(-50%); width:min(520px,58vw); z-index:5; text-align:center; pointer-events:none; transition:opacity .8s ease; }
+  .hint{ font-size:17px; color:#f6ead4; text-shadow:0 1px 8px rgba(30,20,12,.75); margin-bottom:12px; transition:opacity .8s ease; }
+  .hint b{ color:#fff; font-weight:600; }
+  .finale{ position:absolute; inset:0; z-index:8; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:24px; opacity:0; visibility:hidden; pointer-events:none; transition:opacity 1.2s ease, visibility 0s 1.2s; }
+  .finale.show{ opacity:1; visibility:visible; pointer-events:auto; transition:opacity 1.2s ease; }
+  .finale .wish{ width:min(40vw,66vh); height:auto; transform:translateY(24px) scale(.94); opacity:0; transition:all 1.2s cubic-bezier(.2,.8,.2,1) .4s; filter:drop-shadow(0 14px 16px rgba(80,55,30,.32)); }
+  .finale .sub{ margin-top:min(26px,2.4vh); max-width:30em; font-family:Georgia,"Times New Roman",serif; font-size:clamp(16px,1.35vw,24px); line-height:1.5; color:#fff8ea; text-shadow:0 1px 3px rgba(35,22,12,.85),0 2px 14px rgba(35,22,12,.7); transform:translateY(16px); opacity:0; transition:all 1s ease .9s; }
+  /* white outline that follows the letters keeps the black and red readable without a box */
+  .finale .from{ margin-top:min(26px,2.6vh); height:min(17vh,190px); width:auto; opacity:0; transition:opacity 1s ease 1.2s;
+    filter:drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1.5px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 3px 5px rgba(35,22,12,.45)); }
+  .reset{ position:absolute; right:clamp(14px,1.6vw,30px); bottom:clamp(14px,2.4vh,28px); z-index:10; width:48px; height:48px; display:grid; place-items:center; border-radius:50%; cursor:pointer; color:#fff; background:rgba(45,30,34,.72); border:1.5px solid rgba(255,255,255,.75); transition:background .2s, opacity .5s; }
+  .reset svg{ width:24px; height:24px; transition:transform .5s cubic-bezier(.2,.8,.2,1); }
+  .reset:hover{ background:rgba(45,30,34,.95); } .reset:hover svg{ transform:rotate(-180deg); }
+  .reset:focus-visible{ outline:3px solid var(--orange); outline-offset:3px; }
+  .finale.show .wish,.finale.show .sub{ transform:none; opacity:1; }
+  .finale.show .from{ opacity:1; }
+  .sr{ position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  /* the lamp slides left and the greeting takes the right-hand side */
+  @media (min-aspect-ratio:5/4){ .finale{ left:44%; padding:min(70px,7vh) 4vw 2vh 0; } }
+  @media (max-aspect-ratio:5/4){
+    .finale{ top:51%; justify-content:flex-start; padding:0 20px; }
+    .finale .wish{ width:min(66vw,27vh); }
+    .finale .sub{ margin-top:12px; font-size:16px; } .finale .from{ margin-top:10px; height:min(12vh,110px); }
+  }
+  @media (max-width:560px){ .hint{ font-size:14px; } .hud{ width:60vw; bottom:20px; } }
+  .fade{ opacity:0 !important; }
+</style>
+</head>
+<body>
+  <canvas id="stage" tabindex="0" role="button" aria-label="Light the next wick of the oil lamp"></canvas>
+
+  <svg class="corner l" viewBox="0 0 320 240" aria-hidden="true">
+    <path fill="#ee2a7b" d="M0 30 90 120 0 210z"/><path fill="#c2185b" d="M90 120 0 210V240H30L120 150z"/>
+    <path fill="#e8262d" d="M30 240 120 150 150 180 90 240z"/><path fill="#fdbb2e" d="M0 210 30 240H0z"/>
+    <path fill="#f7931e" d="M90 240 175 155 260 240z"/><path fill="#6b2c91" d="M90 120 120 150 60 210 30 180z" opacity=".9"/>
+  </svg>
+  <svg class="corner r" viewBox="0 0 320 240" aria-hidden="true">
+    <path fill="#e8262d" d="M320 20V130L265 75z"/><path fill="#ee2a7b" d="M265 75 320 130V180L240 100z"/>
+    <path fill="#fdbb2e" d="M240 100 320 180H240L200 140z"/><path fill="#6b2c91" d="M240 180H320L280 220z"/>
+    <path fill="#f4511e" d="M320 180V240H260z"/><path fill="#f7931e" d="M80 240 180 140 280 240z"/>
+    <path fill="#e8262d" d="M20 240 65 195 95 225 80 240z"/>
+  </svg>
+
+  <div class="top">
+    <div class="logo main"><img class="main-logo" src="assets/dialog-finance-logo.svg" alt="Dialog Finance" /></div>
+  </div>
+
+  <div class="hud" id="hud">
+    <div class="hint" id="hint">Tap a wick to light it. <b>Let's light the lamp together.</b></div>
+    <div class="sr" aria-live="polite" id="status"></div>
+  </div>
+
+  <canvas id="fx" aria-hidden="true"></canvas>
+
+  <div class="finale" id="finale">
+    <img class="wish" src="assets/greeting-2027.webp" alt="Happy New Year 2027" />
+    <div class="sub">One lamp, many hands, one shared light. May it guide us all to a bright and prosperous New Year.</div>
+    <img class="from" src="assets/dialog-finance-logo.svg" alt="Dialog Finance" />
+  </div>
+
+  <button class="reset" id="resetBtn" aria-label="Put out the flames and start again" title="Start again">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 12a8.5 8.5 0 1 0 2.6-6.1L3.5 8.4"/><path d="M3.5 3.6v4.8h4.8"/></svg>
+  </button>
+
+  <audio id="music" src="assets/music.mp3" loop preload="auto"></audio>
+
+<script src="lamp-assets.js"></script>
+<script>
+(() => {
+  "use strict";
+
+  // lamp-assets.js (built by render/pack.py) holds the render, the light each flame casts, and wick positions
+  const LAMP = window.LAMP, WICKS = LAMP.wicks, N = WICKS.length;
+  const FH = LAMP.flame, [TW, TH] = LAMP.tile, [U0, U1] = LAMP.glowU, K = FH / .0245;   // flame height, mask tile, light crop, scale
+  const f5 = v => v.toFixed(6);
+  const STORE_KEY = "df_pahana_v1";
+  const CALM = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const read = k => { try { return JSON.parse(localStorage.getItem(k) || "null"); } catch (_) { return null; } };
+  const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {} };
+
+  const $ = id => document.getElementById(id);
+  const stage = $("stage"), fx = $("fx"), fxc = fx.getContext("2d");
+
+  const lit = new Array(N).fill(false), litAt = new Float64Array(N), level = new Float32Array(N);
+  let finished = false, finaleTimer = null;
+  const litCount = () => lit.filter(Boolean).length;
+  const nextWick = () => lit.indexOf(false);
+
+  // ---------- Layout: keep the whole lamp between the header and the counter ----------
+  const BOX = LAMP.box;   // the lamp inside the image, with room for its flames
+  let W = 0, H = 0, DPR = 1, view = { x: 0, y: 0, w: 1 }, slide = 0;
+  function layout() {
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = innerWidth; H = innerHeight;
+    for (const c of [stage, fx]) { c.width = Math.round(W * DPR); c.height = Math.round(H * DPR); }
+    fxc.setTransform(DPR, 0, 0, DPR, 0, 0);
+    place(); paintBackdrop(); if (gl) sendBackdrop();
+  }
+  function place() {
+    // for the greeting the lamp steps aside: to the left on wide screens, to the upper half on tall ones
+    const isWide = W / H >= 1.25;
+    const top = Math.min(70, H * .1), rest = Math.min(112, H * .17);
+    const bottom = isWide ? rest : rest + (H * .515 - rest) * slide;
+    const h = Math.min((H - top - bottom) / (BOX.y1 - BOX.y0), (W - 24) / (BOX.x1 - BOX.x0) * 9 / 16);
+    const w = h * 16 / 9, free = H - top - bottom - h * (BOX.y1 - BOX.y0);
+    const wide = isWide ? slide : 0;
+    view = { w, x: W * (.5 - .24 * wide) - w * (BOX.x0 + BOX.x1) / 2, y: top + free / 2 - h * BOX.y0 };
+  }
+  const tip = i => ({ x: view.x + WICKS[i].x * view.w, y: view.y + WICKS[i].y * view.w * 9 / 16 });
+
+  // ---------- Backdrop: silver, gold bokeh, falling sparkle ----------
+  const backs = [0, 1, 2].map(() => document.createElement("canvas"));
+  function paintBackdrop() {
+    let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;   // same picture on every screen
+    const k = Math.min(1, 1280 / Math.max(W, H)), w = Math.max(2, Math.round(W * k)), h = Math.max(2, Math.round(H * k)), m = Math.sqrt(w * h);
+    const c = backs.map(b => { b.width = w; b.height = h; return b.getContext("2d"); });
+    const blob = (x, px, py, r, rgb, a, hard = 0) => {
+      const g = x.createRadialGradient(px, py, r * hard, px, py, r);
+      g.addColorStop(0, `rgba(${rgb},${a})`); g.addColorStop(1, `rgba(${rgb},0)`);
+      x.fillStyle = g; x.fillRect(px - r, py - r, 2 * r, 2 * r);
+    };
+    const s = c[0], g = s.createLinearGradient(0, 0, w * .25, h);
+    [[0, "#d8d6da"], [.35, "#d1cfd3"], [.62, "#dcd5cc"], [.80, "#d4cfce"], [1, "#c8c5ca"]].forEach(([p, v]) => g.addColorStop(p, v));
+    s.fillStyle = g; s.fillRect(0, 0, w, h);
+    blob(s, w * .92, h * .34, m * .5, "196,207,222", .50);
+    for (let i = 0; i < 90; i++) blob(s, rnd() * w, rnd() * h, m * (.05 + rnd() * .14), rnd() < .5 ? "255,255,255" : "172,170,177", .05 + rnd() * .09);   // plaster mottling
+    blob(s, 0, h * .56, m * .48, "255,214,110", .62); blob(s, w, h * .60, m * .52, "255,216,120", .58);
+    for (let i = 0; i < 620; i++) { s.fillStyle = `rgba(255,255,255,${.25 + rnd() * .6})`; s.beginPath(); s.arc(rnd() * w, rnd() * h, m * (.0005 + rnd() * .0013), 0, 6.283); s.fill(); }
+    for (let i = 0; i < 58; i++) {
+      const x = c[1 + i % 2], side = rnd() < .5 ? rnd() * .40 : 1 - rnd() * .40, py = h * (.30 + rnd() * .68), r = m * (.018 + rnd() * .05);
+      const rgb = ["255,212,96", "255,226,140", "255,240,196", "255,255,255"][rnd() * 4 | 0], a = .20 + rnd() * .34;
+      blob(x, side * w, py, r, rgb, a, .86);
+      x.strokeStyle = `rgba(255,248,220,${a * .5})`; x.lineWidth = r * .05; x.beginPath(); x.arc(side * w, py, r * .9, 0, 6.283); x.stroke();
+    }
+    for (let i = 0; i < 90; i++) blob(c[1 + i % 2], (rnd() < .5 ? rnd() * .36 : 1 - rnd() * .36) * w, h * (.42 + rnd() * .4), m * (.002 + rnd() * .005), "255,196,50", .9, .2);
+  }
+
+  // ---------- WebGL ----------
+  const VERT = `#version 300 es
+  void main(){ gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2. - 1., 0, 1); }`;
+  const FRAG = `#version 300 es
+  precision highp float; precision highp sampler2DArray;
+  uniform sampler2D uBack0, uBack1, uBack2;
+  uniform sampler2D uBase, uMask; uniform sampler2DArray uGlow;
+  uniform vec2 uRes; uniform vec3 uView; uniform vec2 uTip[${N}];
+  uniform float uLevel[${N}], uGrow[${N}], uTime, uCalm;
+  out vec4 o;
+  vec3 lin(vec3 c){ return pow(c, vec3(2.2)); }
+  float hash(float n){ return fract(sin(n) * 43758.5453); }
+  float wave(float x){ float i = floor(x), f = fract(x); f = f*f*(3.-2.*f); return mix(hash(i), hash(i+1.), f) * 2. - 1.; }
+
+  void main(){
+    vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+    vec2 uv = (px - uView.xy) / vec2(uView.z, uView.z * .5625);
+    vec2 e = smoothstep(vec2(0), vec2(.06), uv) * smoothstep(vec2(0), vec2(.06), 1. - uv);
+    float edge = e.x * e.y, all_ = 0.;
+    for (int i = 0; i < ${N}; i++) all_ += uLevel[i] / ${N}.;
+
+    // the room warms and the bokeh swells as the lamp fills with light
+    vec2 sc = px / uRes;
+    float shade = 1. - .42 * smoothstep(.25, .95, length((sc - vec2(.5, .52)) * vec2(1.05, 1.0)) * 1.25);
+    vec3 back = texture(uBack0, sc).rgb * mix(vec3(.50, .485, .515), vec3(.60, .565, .53), all_) * shade;
+    vec4 b1 = texture(uBack1, sc + uCalm * vec2(.003 * sin(uTime * .11), .004 * sin(uTime * .17)));
+    vec4 b2 = texture(uBack2, sc - uCalm * vec2(.004 * sin(uTime * .13), .003 * sin(uTime * .19)));
+    float p1 = mix(.55, 1., all_) * (1. - uCalm * .28 * (.5 + .5 * sin(uTime * .7)));
+    float p2 = mix(.55, 1., all_) * (1. - uCalm * .28 * (.5 - .5 * sin(uTime * .53)));
+    back = back * (1. - b1.a * p1) + b1.rgb * p1;
+    back = back * (1. - b2.a * p2) + b2.rgb * p2;
+
+    vec4 lamp = texture(uBase, uv) * edge;                   // premultiplied; its alpha also carries the floor shadow
+    vec3 base = lin(min(back * (1. - lamp.a) + lamp.rgb, 1.));
+    vec2 gx = vec2((uv.x - ${f5(U0)}) / ${f5(U1 - U0)}, uv.y);
+    vec2 se = smoothstep(vec2(${f5(U0)}, 0), vec2(.40, .09), uv) * smoothstep(vec2(${f5(1 - U1)}, 0), vec2(.40, .10), 1. - uv);
+    float pool = se.x * se.y * mix(.62 * smoothstep(1., .1, length((uv - vec2(.5, .56)) / vec2(.29, .43))), 1., smoothstep(.75, .98, lamp.a));      // on the floor and wall: a softer oval pool
+    vec3 spill = vec3(0); vec3 fire = vec3(0); float cover = 0.; vec3 halo = vec3(0);
+
+    for (int i = 0; i < ${N}; i++) {
+      float lv = uLevel[i];
+      if (lv <= .001) continue;
+      float s = float(i) * 17.3, t = uTime;
+      float flick = 1. + uCalm * (.10 * wave(t * 5.1 + s) + .06 * wave(t * 13. + s * 2.));
+      spill += lin(texture(uGlow, vec3(gx, float(i))).rgb) * lv * flick;
+
+      // flame space: origin at the wick tip, y up, 1 = flame height
+      vec2 q = (uv - uTip[i]) * vec2(1, -.5625);
+      float fh = ${f5(FH * 1.02)} * uGrow[i] * (1. + uCalm * .09 * wave(t * 6.3 + s * 3.));
+      vec2 p = q / max(fh, .0001);
+      float d = length((q - vec2(0, fh * .38)) * vec2(1, .8));
+      vec2 m = vec2(q.x / ${f5(TW)} + .5, .8 - q.y / ${f5(TH)});
+      float vis = all(lessThan(abs(m - .5), vec2(.5))) ? texture(uMask, vec2((float(i) + clamp(m.x, .02, .98)) / ${N}., m.y)).r : 1.;
+
+      halo += lv * flick * (.66 * exp(-d * d / ${f5(.00026 * K * K)}) * mix(.35, 1., vis) + .20 * exp(-d / ${f5(.024 * K)}));
+      if (p.y > -.35 && p.y < 1.3 && abs(p.x) < .6) {
+        float y = p.y + .10;
+        float sway = uCalm * (.10 * wave(t * 1.7 + s) + .05 * wave(t * 4.3 + s * 5.)) * y * y
+                   + uCalm * .022 * sin(y * 9. - t * 11. + s) * y;
+        float x = p.x - sway;
+        float yc = clamp(y / 1.08, 0., 1.);
+        float r = .41 * pow(yc, .50) * pow(1. - yc, .80) + .0001;        // teardrop outline
+        float k = abs(x) / r;
+        float inside = step(0., y) * step(y, 1.08);
+        float body = inside * smoothstep(1.12, .45, k);
+        float core = inside * smoothstep(.85, .05, k) * smoothstep(.06, .34, yc) * smoothstep(1., .62, yc);
+        float root = inside * smoothstep(1.1, .5, k) * smoothstep(.30, .04, yc);
+        // on a pale background a flame has to cover what is behind it, not just add light
+        vec3 f = mix(vec3(1., .13, .0), vec3(1., .47, .015), smoothstep(1.0, .42, k));
+        f = mix(f, vec3(1., .95, .62), smoothstep(.15, .85, core));
+        f = mix(f, vec3(.55, .42, .55), root * .35);
+        float a = clamp(body * 1.35, 0., 1.) * mix(.55, 1., smoothstep(.02, .22, yc)) * lv * vis;
+        fire = mix(fire, f, a); cover = cover + a * (1. - cover);
+      }
+    }
+    spill *= pool;
+    vec3 c = base + (1. - base) * (1. - exp(-spill * 1.6));
+    c = mix(c, vec3(1., .50, .08), clamp(1. - exp(-halo), 0., .8));
+    c = mix(c, fire / max(cover, .001), cover);
+    c = pow(c, vec3(1. / 2.2));
+    c += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) - .5) / 255.;   // no banding in the dark
+    o = vec4(c, 1);
+  }`;
+
+  let gl = null, U = null, images = null;
+  const load = src => new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = src; });
+
+  let backTex = null;
+  function sendBackdrop() {
+    if (!backTex || gl.isContextLost()) return;
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, true);
+    backs.forEach((b, i) => {
+      gl.activeTexture(gl.TEXTURE3 + i); gl.bindTexture(gl.TEXTURE_2D, backTex[i]);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, b);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    });
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+  }
+
+  function initGL() {
+    gl = stage.getContext("webgl2", { alpha: false, antialias: false, powerPreference: "high-performance" });
+    if (!gl) return false;
+    const prog = gl.createProgram();
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]]) {
+      const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh);
+      if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(sh));
+      gl.attachShader(prog, sh);
+    }
+    gl.linkProgram(prog); gl.useProgram(prog);
+    U = n => gl.getUniformLocation(prog, n);
+    const cache = {}; const raw = U; U = n => cache[n] ??= raw(n);
+    const params = (t, min) => {
+      gl.texParameteri(t, gl.TEXTURE_MIN_FILTER, min); gl.texParameteri(t, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(t, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(t, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    };
+    [[images.base, "uBase", true], [images.mask, "uMask", false]].forEach(([im, name, mip], k) => {
+      gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, mip);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, im);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      if (mip) gl.generateMipmap(gl.TEXTURE_2D);
+      params(gl.TEXTURE_2D, mip ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+      gl.uniform1i(U(name), k);
+    });
+    ["uBack0", "uBack1", "uBack2"].forEach((n, i) => gl.uniform1i(U(n), 3 + i));
+    backTex = backs.map(() => gl.createTexture()); sendBackdrop();
+    const g0 = images.glow[0];
+    gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture());
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, g0.width, g0.height, N);
+    images.glow.forEach((im, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, im.width, im.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, im));
+    params(gl.TEXTURE_2D_ARRAY, gl.LINEAR);
+    gl.uniform1i(U("uGlow"), 2);
+    gl.uniform2fv(U("uTip"), WICKS.flatMap(w => [w.x, w.y]));
+    gl.uniform1f(U("uCalm"), CALM ? 0 : 1);
+    return true;
+  }
+
+  const grow = new Float32Array(N);
+  function drawGL(now) {
+    gl.viewport(0, 0, stage.width, stage.height);
+    gl.uniform2f(U("uRes"), stage.width, stage.height);
+    gl.uniform3f(U("uView"), view.x * DPR, view.y * DPR, view.w * DPR);
+    gl.uniform1fv(U("uLevel"), level); gl.uniform1fv(U("uGrow"), grow);
+    gl.uniform1f(U("uTime"), (now / 1000) % 3600);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  // without WebGL2: same lamp and light passes, simpler flames
+  let c2d = null;
+  function draw2D() {
+    const c = c2d, h = view.w * 9 / 16;
+    c.setTransform(DPR, 0, 0, DPR, 0, 0);
+    c.globalCompositeOperation = "source-over"; c.globalAlpha = 1;
+    for (const b of backs) c.drawImage(b, 0, 0, W, H);
+    c.drawImage(images.base, view.x, view.y, view.w, h);
+    c.globalCompositeOperation = "screen";
+    for (let i = 0; i < N; i++) if (level[i] > .01) {
+      c.globalAlpha = level[i]; c.drawImage(images.glow[i], view.x + U0 * view.w, view.y, (U1 - U0) * view.w, h);
+      const p = tip(i), fh = view.w * FH * grow[i], g = c.createLinearGradient(0, p.y - fh, 0, p.y);
+      g.addColorStop(0, "#ff8a1e"); g.addColorStop(.6, "#fff0c0"); g.addColorStop(1, "#ff9a30");
+      c.fillStyle = g; c.beginPath(); c.moveTo(p.x, p.y - fh);
+      c.bezierCurveTo(p.x + fh * .3, p.y - fh * .3, p.x + fh * .15, p.y, p.x, p.y);
+      c.bezierCurveTo(p.x - fh * .15, p.y, p.x - fh * .3, p.y - fh * .3, p.x, p.y - fh); c.fill();
+    }
+  }
+
+  // ---------- Fireworks and the "light this one" ring ----------
+  const sparks = [];
+  const PARTY = ["200,134,20", "232,168,40", "247,147,30", "238,43,52", "238,42,123", "107,44,145"];
+  function spawnFirework() {
+    const ox = W * (.10 + Math.random() * .80), oy = H * (.10 + Math.random() * .32), n = 46, big = 3 + Math.random() * 2.6;
+    const col = PARTY[Math.random() < .6 ? Math.random() * 2 | 0 : Math.random() * PARTY.length | 0];
+    for (let i = 0; i < n; i++) {
+      const a = i / n * 6.283 + Math.random() * .12, sp = big * (i % 2 ? 1 : .62) * (.85 + Math.random() * .3);
+      sparks.push({ x: ox, y: oy, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 1, col, streak: true });
+    }
+  }
+  function dropConfetti(n) {
+    for (let i = 0; i < n; i++) sparks.push({ x: Math.random() * W, y: -20 - Math.random() * H * .5, vx: Math.random() - .5, vy: 1.4 + Math.random() * 1.6,
+      life: 1, col: PARTY[Math.random() * PARTY.length | 0], a: Math.random() * 6.28, s: 4 + Math.random() * 5 });
+  }
+  function drawFx(now, dt) {
+    fxc.clearRect(0, 0, W, H);
+    const k = nextWick();
+    if (k >= 0 && !finished) {
+      const p = tip(k), r = Math.max(15, view.w * .011) + (CALM ? 0 : Math.sin(now * .004) * 2.5);
+      fxc.lineWidth = 2; fxc.strokeStyle = "rgba(200,40,40,.9)";
+      fxc.beginPath(); fxc.arc(p.x, p.y, r, 0, 6.283); fxc.stroke();
+      fxc.strokeStyle = "rgba(247,147,30,.55)";
+      fxc.beginPath(); fxc.arc(p.x, p.y, r + 6, 0, 6.283); fxc.stroke();
+    }
+    if (finished && !CALM && Math.random() < .02 * dt) spawnFirework();
+    if (finished && !CALM && Math.random() < .10 * dt && sparks.length < 900) dropConfetti(1);
+    fxc.lineCap = "round";
+    for (let i = sparks.length - 1; i >= 0; i--) {
+      const s = sparks[i];
+      if (s.streak) {
+        s.vy += .035 * dt; s.vx *= Math.pow(.975, dt); s.vy *= Math.pow(.975, dt); s.x += s.vx * dt; s.y += s.vy * dt; s.life -= .014 * dt;
+        if (s.life <= 0) { sparks.splice(i, 1); continue; }
+        fxc.strokeStyle = fxc.fillStyle = `rgba(${s.col},${Math.min(1, s.life * 1.6)})`; fxc.lineWidth = 2.2;
+        fxc.beginPath(); fxc.moveTo(s.x - s.vx * 5, s.y - s.vy * 5); fxc.lineTo(s.x, s.y); fxc.stroke();
+      } else {
+        s.a += .07 * dt; s.x += (s.vx + Math.sin(s.a) * .7) * dt; s.y += s.vy * dt;
+        if (s.y > H + 20) { sparks.splice(i, 1); continue; }
+        fxc.save(); fxc.translate(s.x, s.y); fxc.rotate(s.a * .7); fxc.scale(1, Math.cos(s.a * 1.6));
+        fxc.fillStyle = `rgb(${s.col})`; fxc.fillRect(-s.s / 2, -s.s / 3, s.s, s.s * .66); fxc.restore();
+      }
+    }
+  }
+
+  // ---------- Frame ----------
+  let last = performance.now();
+  function frame(now) {
+    const dt = Math.min(2.5, Math.max(0, (now - last) / 16.667)); last = now;
+    for (let i = 0; i < N; i++) {
+      level[i] += ((lit[i] ? 1 : 0) - level[i]) * (1 - Math.pow(lit[i] ? .90 : .86, dt));
+      const age = Math.max(0, (now - litAt[i]) / 1000);
+      grow[i] = lit[i] ? 1 - Math.exp(-age * 5) * Math.cos(age * 9) : level[i];   // catches, flares, settles
+    }
+    const goal = finished ? 1 : 0;
+    if (Math.abs(goal - slide) > .0005) { slide += (goal - slide) * (1 - Math.pow(.955, dt)); place(); }
+    if (c2d) draw2D(); else if (!gl.isContextLost()) drawGL(now);
+    drawFx(now, dt);
+    requestAnimationFrame(frame);
+  }
+
+  // ---------- Lighting ----------
+  function light(i) {
+    if (finished || i < 0 || lit[i]) return;
+    lit[i] = true; litAt[i] = performance.now();
+    write(STORE_KEY, lit); hud();
+    if (nextWick() < 0) finaleTimer = setTimeout(finale, 2200);   // a moment to admire the full lamp
+  }
+  function hud() {
+    const c = litCount();
+    $("status").textContent = c + " of " + N + " wicks lit";
+    $("hint").classList.toggle("fade", c > 0);
+  }
+  function finale() {
+    finished = true; $("finale").classList.add("show"); $("hud").classList.add("fade");
+    if (!CALM) dropConfetti(90);
+    if (!CALM) for (let b = 0; b < 5; b++) setTimeout(() => finished && spawnFirework(), 500 + b * 260);
+  }
+  function reset() {
+    clearTimeout(finaleTimer); lit.fill(false); finished = false; write(STORE_KEY, lit);
+    $("finale").classList.remove("show"); $("hud").classList.remove("fade"); hud();
+  }
+
+  stage.addEventListener("pointerdown", e => {
+    if (finished || e.button) return;
+    // the wick under the finger if there is one, otherwise the next in turn
+    let best = -1, bd = Math.max(34, view.w * .016);
+    for (let i = 0; i < N; i++) if (!lit[i]) {
+      const p = tip(i), d = Math.hypot(e.clientX - p.x, e.clientY - p.y);
+      if (d < bd) { bd = d; best = i; }
+    }
+    light(best >= 0 ? best : nextWick());
+  });
+  addEventListener("keydown", e => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key.toLowerCase() === "r") return reset();
+    if (finished) return;
+    if ((e.key === " " || e.key === "Enter") && (e.target === stage || e.target === document.body)) { e.preventDefault(); light(nextWick()); }
+    if (e.key.toLowerCase() === "f") for (let i = 0; i < N; i++) setTimeout(() => light(nextWick()), i * 160);
+  });
+  $("resetBtn").addEventListener("click", reset);
+
+  // ---------- Music: loops until the page is closed ----------
+  // Browsers may refuse sound before the first touch, so any tap or key starts it if autoplay was blocked.
+  const music = $("music"), WAKE = ["pointerdown", "pointerup", "click", "touchend", "keydown"];
+  music.volume = .8;
+  const playMusic = () => { if (music.paused) music.play().catch(() => {}); };
+  WAKE.forEach(n => addEventListener(n, playMusic, true));
+  playMusic();
+
+  // ---------- Boot ----------
+  layout();
+  addEventListener("resize", layout);
+  const saved = read(STORE_KEY);
+  if (Array.isArray(saved) && saved.length === N) {
+    saved.forEach((v, i) => { if (v) { lit[i] = true; litAt[i] = -1e4; } });
+    if (nextWick() < 0) finaleTimer = setTimeout(finale, 1200);
+  }
+  hud();
+  Promise.all([load(LAMP.base), load(LAMP.mask), ...LAMP.glow.map(load)]).then(([base, mask, ...glow]) => {
+    images = { base, mask, glow };
+    if (!initGL()) c2d = stage.getContext("2d", { alpha: false });
+    stage.addEventListener("webglcontextlost", e => e.preventDefault());
+    stage.addEventListener("webglcontextrestored", initGL);
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body>
+</html>

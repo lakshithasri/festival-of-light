@@ -1,0 +1,18 @@
+# publish only what the page needs, plus the scripts that made the lamp
+/*
+!/.gitignore
+!/.nojekyll
+!/README.md
+!/index.html
+!/lamp-assets.js
+!/assets/
+/assets/*
+!/assets/dialog-finance-logo.svg
+!/assets/greeting-2027.webp
+!/assets/music.mp3
+!/render/
+/render/*
+!/render/pahana.py
+!/render/pack.py
+!/render/greeting.py
+!/render/pahana_light_4k.wicks.json
